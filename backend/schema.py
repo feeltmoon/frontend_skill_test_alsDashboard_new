@@ -15,7 +15,7 @@ BOARD_COLUMNS = {board: CANONICAL_COLUMNS[sheet] for board, sheet in BOARD_TO_SH
 
 BOARD_FILTERS = {
     "forms": ["OID", "DraftFormName"],
-    "fields": ["FormOID", "FieldOID", "PreText", "DataDictionaryName", "CodingDictionary", "ControlType"],
+    "fields": ["FormOID", "FieldOID", "PreText", "DataFormat", "DataDictionaryName", "CodingDictionary", "ControlType"],
     "folders": ["OID", "FolderName", "ParentFolderOID"],
     "dictionary-entries": ["DataDictionaryName", "CodedData", "UserDataString"],
     "checks": ["CheckName", "Infix"],
@@ -29,7 +29,7 @@ BOARD_ACTIVE_COLUMN = {
 
 MULTI_VALUE_COLUMNS = {
     "forms": {"OID", "DraftFormName"},
-    "fields": {"FormOID", "FieldOID", "PreText", "DataDictionaryName", "CodingDictionary", "ControlType"},
+    "fields": {"FormOID", "FieldOID", "PreText", "DataDictionaryName", "CodingDictionary", "ControlType", "DataFormat"},
     "folders": {"OID", "FolderName", "ParentFolderOID"},
     "dictionary-entries": {"DataDictionaryName", "CodedData", "UserDataString"},
     "checks": {"CheckName"},

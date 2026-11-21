@@ -24,8 +24,7 @@ export const api = {
     body.append("file", file);
     return request("/api/upload", { method: "POST", body });
   },
-  board: (board, params) => request(`/api/data/${board}?${params}`),
-  crfBook: (params) => request(`/api/crf-book?${params}`),
+  board: (board, params, options) => request(`/api/data/${board}?${params}`, options),
+  crfBook: (params, options) => request(`/api/crf-book?${params}`, options),
   checkConversion: (checkRowId) => request(`/api/checks/${checkRowId}/conversion`)
 };
-

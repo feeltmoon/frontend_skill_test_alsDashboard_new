@@ -35,6 +35,7 @@ const LABELS = {
   UserDataString: "User value",
   CodingDictionary: "Coding dictionary",
   ControlType: "Control type",
+  DataFormat: "Data Format",
   CheckName: "Check name",
   CheckActive: "Active",
   PreText: "Pre-text / label",
@@ -84,6 +85,7 @@ const sidebar = document.querySelector("#sidebar");
 const scrim = document.querySelector("#sidebar-scrim");
 let filterTimer;
 let requestSequence = 0;
+let boardRequest = null;
 let conversionTrigger = null;
 
 function escapeHtml(value) {
@@ -148,6 +150,8 @@ function resetBoardState() {
 }
 
 async function navigate(board, presetFilters = null) {
+  cancelBoardLoad();
+  state.loading = false;
   state.board = board;
   resetBoardState();
   if (presetFilters) state.filters = { ...presetFilters };
@@ -588,8 +592,9 @@ function dataView() {
     document.querySelector("#empty-upload").addEventListener("click", () => navigate("upload"));
     return;
   }
-  main.innerHTML = `${pageHeading(title, description)}${toolbarView()}${tableView()}`;
+  main.innerHTML = `${pageHeading(title, description)}${toolbarView()}<div id="board-results">${tableView()}</div>`;
   bindDataControls();
+  bindTableControls();
 }
 
 function renderCurrentBoard() {
@@ -629,17 +634,43 @@ function csvUrl() {
   return `${path}?${boardParams(true)}`;
 }
 
+function cancelBoardLoad() {
+  window.clearTimeout(filterTimer);
+  ++requestSequence;
+  boardRequest?.abort();
+  boardRequest = null;
+}
+
+function updateResults() {
+  const results = document.querySelector("#board-results");
+  if (!results) return;
+  results.innerHTML = tableView();
+  bindTableControls();
+  hydrateIcons(results);
+}
+
 async function loadBoard() {
-  const sequence = ++requestSequence;
-  const activeFilter = document.activeElement?.dataset?.filter;
-  const selectionStart = activeFilter ? document.activeElement.selectionStart : null;
+  cancelBoardLoad();
+  if (state.board === "upload" || !state.status.ready) return;
+  const sequence = requestSequence;
+  boardRequest = new AbortController();
+  const options = { signal: boardRequest.signal };
   state.loading = true;
-  renderCurrentBoard();
+  const panel = document.querySelector("#board-results .table-panel");
+  if (panel) {
+    panel.setAttribute("aria-busy", "true");
+    const label = panel.querySelector(".loading-text");
+    if (label) label.textContent = "Updating…";
+  } else {
+    updateResults();
+  }
+  const link = document.querySelector("#download-csv");
+  if (link) link.href = csvUrl();
   try {
     const params = boardParams();
     const result = state.board === "crf-book"
-      ? await api.crfBook(params)
-      : await api.board(state.board, params);
+      ? await api.crfBook(params, options)
+      : await api.board(state.board, params, options);
     if (sequence !== requestSequence) return;
     state.result = result;
     if (!state.sort && result.sort) {
@@ -647,23 +678,20 @@ async function loadBoard() {
       state.direction = result.direction;
     }
   } catch (error) {
-    if (sequence !== requestSequence) return;
+    if (sequence !== requestSequence || error.name === "AbortError") return;
     showToast(error.message, "error");
   } finally {
     if (sequence === requestSequence) {
       state.loading = false;
-      renderCurrentBoard();
-      if (activeFilter) {
-        const input = document.querySelector(`[data-filter="${CSS.escape(activeFilter)}"]`);
-        input?.focus();
-        if (selectionStart !== null) input?.setSelectionRange(selectionStart, selectionStart);
-      }
+      boardRequest = null;
+      updateResults();
     }
   }
 }
 
 function queueFilterLoad() {
-  window.clearTimeout(filterTimer);
+  // Invalidate immediately, including responses arriving during the debounce delay.
+  cancelBoardLoad();
   filterTimer = window.setTimeout(loadBoard, 280);
 }
 
@@ -690,8 +718,16 @@ function bindDataControls() {
     state.active = "";
     state.exactMatch = false;
     state.page = 1;
+    document.querySelectorAll("[data-filter]").forEach((input) => { input.value = ""; });
+    const activeFilter = document.querySelector("#active-filter");
+    if (activeFilter) activeFilter.value = "";
+    document.querySelector("#exact-match").checked = false;
     loadBoard();
   });
+  bindColumnPicker();
+}
+
+function bindTableControls() {
   document.querySelectorAll("[data-sort]").forEach((button) => button.addEventListener("click", () => {
     const column = button.dataset.sort;
     state.direction = state.sort === column && state.direction === "asc" ? "desc" : "asc";
@@ -709,6 +745,9 @@ function bindDataControls() {
   document.querySelectorAll("[data-check-conversion]").forEach((button) => {
     button.addEventListener("click", () => openCheckConversion(button));
   });
+}
+
+function bindColumnPicker() {
   const pickerButton = document.querySelector("#column-picker-button");
   const pickerMenu = document.querySelector("#column-menu");
   pickerButton?.addEventListener("click", () => {
