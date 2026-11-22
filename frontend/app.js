@@ -83,7 +83,6 @@ const main = document.querySelector("#main-content");
 const nav = document.querySelector("#board-nav");
 const sidebar = document.querySelector("#sidebar");
 const scrim = document.querySelector("#sidebar-scrim");
-let filterTimer;
 let requestSequence = 0;
 let boardRequest = null;
 let conversionTrigger = null;
@@ -327,7 +326,7 @@ function toolbarView() {
       </div>
       <div class="toolbar-foot">
         <div class="filter-guidance">
-          <span class="filter-hint" id="match-mode-help">Comma-separated values use OR. Matching is case-insensitive.</span>
+          <span class="filter-hint" id="match-mode-help">Click Search or press Enter to apply text filters. Comma-separated values use OR. Matching is case-insensitive.</span>
           <label class="match-toggle" for="exact-match">
             <input id="exact-match" type="checkbox" role="switch" aria-describedby="match-mode-help" ${state.exactMatch ? "checked" : ""}>
             <span class="switch-control" aria-hidden="true"><span></span></span>
@@ -335,6 +334,7 @@ function toolbarView() {
           </label>
         </div>
         <div class="toolbar-actions">
+          <button class="button button-primary" id="search-filters" type="button">${icon("search")}Search</button>
           <button class="button button-quiet" id="reset-filters" type="button">${icon("rotate")}Reset</button>
           ${fieldsColumnPicker()}
           <a class="button button-secondary" id="download-csv" href="${escapeHtml(csvUrl())}" download>${icon("download")}Download CSV</a>
@@ -635,7 +635,6 @@ function csvUrl() {
 }
 
 function cancelBoardLoad() {
-  window.clearTimeout(filterTimer);
   ++requestSequence;
   boardRequest?.abort();
   boardRequest = null;
@@ -689,19 +688,19 @@ async function loadBoard() {
   }
 }
 
-function queueFilterLoad() {
-  // Invalidate immediately, including responses arriving during the debounce delay.
-  cancelBoardLoad();
-  filterTimer = window.setTimeout(loadBoard, 280);
-}
-
 function bindDataControls() {
-  document.querySelectorAll("[data-filter]").forEach((input) => input.addEventListener("input", (event) => {
-    state.filters[event.target.dataset.filter] = event.target.value;
+  const applySearch = () => {
+    state.filters = Object.fromEntries(Array.from(document.querySelectorAll("[data-filter]"),
+      (input) => [input.dataset.filter, input.value]));
     state.page = 1;
-    const link = document.querySelector("#download-csv");
-    if (link) link.href = csvUrl();
-    queueFilterLoad();
+    loadBoard();
+  };
+  document.querySelector("#search-filters")?.addEventListener("click", applySearch);
+  document.querySelectorAll("[data-filter]").forEach((input) => input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      applySearch();
+    }
   }));
   document.querySelector("#active-filter")?.addEventListener("change", (event) => {
     state.active = event.target.value;
