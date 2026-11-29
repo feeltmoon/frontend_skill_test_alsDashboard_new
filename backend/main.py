@@ -145,6 +145,7 @@ def get_board_data(
             direction,
             selected_columns,
             exact=exact,
+            numeric_ordinal=True,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -188,6 +189,7 @@ def export_board_csv(
             selected_columns,
             all_rows=True,
             exact=exact,
+            numeric_ordinal=True,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -236,4 +238,3 @@ def convert_check_infix(check_row_id: int) -> CheckConversionResult | JSONRespon
 
 
 app.mount("/", StaticFiles(directory=PROJECT_ROOT / "frontend", html=True), name="frontend")
-

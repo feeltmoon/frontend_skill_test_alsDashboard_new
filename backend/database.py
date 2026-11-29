@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -30,6 +31,15 @@ TABLE_BY_SHEET = {
 
 def _quoted(identifier: str) -> str:
     return f'"{identifier.replace(chr(34), chr(34) * 2)}"'
+
+
+def _ordinal_number(value: str) -> float | None:
+    """Return a sortable number without changing the displayed source value."""
+    try:
+        number = float(value)
+    except (ValueError, TypeError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 class DashboardDatabase:
@@ -202,6 +212,7 @@ class DashboardDatabase:
         columns: list[str] | None = None,
         all_rows: bool = False,
         exact: bool = False,
+        numeric_ordinal: bool = False,
     ) -> tuple[list[str], list[dict[str, str]], int]:
         if board not in BOARD_TO_SHEET:
             raise ValueError("Unknown board.")
@@ -243,9 +254,14 @@ class DashboardDatabase:
             total = int(connection.execute(f"SELECT COUNT(*) FROM {_quoted(table)}{where}", parameters).fetchone()[0])
             select_sql = ", ".join(_quoted(column) for column in selected)
             hidden_select = 'row_id AS "_check_row_id", ' if board == "checks" else ""
+            order_by = f"LOWER({_quoted(sort)}) {direction.upper()}"
+            if numeric_ordinal and sort == "Ordinal":
+                connection.create_function("ordinal_number", 1, _ordinal_number, deterministic=True)
+                numeric_value = f"ordinal_number({_quoted(sort)})"
+                order_by = f"({numeric_value} IS NULL) ASC, {numeric_value} {direction.upper()}"
             sql = (
                 f"SELECT {hidden_select}{select_sql} FROM {_quoted(table)}{where} "
-                f"ORDER BY LOWER({_quoted(sort)}) {direction.upper()}, row_order ASC"
+                f"ORDER BY {order_by}, row_order ASC"
             )
             query_parameters = list(parameters)
             if not all_rows:
@@ -408,4 +424,3 @@ class DashboardDatabase:
                 ),
             )
             connection.commit()
-
