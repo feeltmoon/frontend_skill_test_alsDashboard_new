@@ -52,6 +52,12 @@ const BOOLEAN_COLUMNS = new Set([
   "DoesNotBreakSignature", "IsReusable", "Specify", "BypassDuringMigration"
 ]);
 const IDENTIFIER_PATTERN = /(^OID$|OID$|DictionaryName$|CodedData$)/;
+const FIELD_GROUP_CLASSES = {
+  Verification: "field-verification",
+  "System Check": "field-system-check",
+  "Record Date": "field-record-date",
+  Restriction: "field-restriction"
+};
 
 const state = {
   board: "upload",
@@ -86,6 +92,25 @@ const scrim = document.querySelector("#sidebar-scrim");
 let requestSequence = 0;
 let boardRequest = null;
 let conversionTrigger = null;
+let savedFieldsView = null;
+
+function rememberFieldsView() {
+  const scroller = document.querySelector("#board-results .table-scroll");
+  savedFieldsView = {
+    filters: { ...state.filters },
+    draftFilters: Object.fromEntries(Array.from(document.querySelectorAll("[data-filter]"),
+      (input) => [input.dataset.filter, input.value])),
+    active: state.active,
+    exactMatch: state.exactMatch,
+    page: state.page,
+    pageSize: state.pageSize,
+    sort: state.sort,
+    direction: state.direction,
+    optionalGroups: [...state.optionalGroups],
+    scrollLeft: scroller?.scrollLeft || 0,
+    scrollTop: scroller?.scrollTop || 0
+  };
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -149,22 +174,57 @@ function resetBoardState() {
 }
 
 async function navigate(board, presetFilters = null) {
+  if (board === state.board && !presetFilters) {
+    closeSidebar();
+    return;
+  }
+  if (state.board === "fields" && state.status.ready) rememberFieldsView();
   cancelBoardLoad();
   state.loading = false;
   state.board = board;
   resetBoardState();
+  const fieldsView = board === "fields" ? savedFieldsView : null;
+  if (fieldsView) {
+    state.filters = { ...fieldsView.filters };
+    state.active = fieldsView.active;
+    state.exactMatch = fieldsView.exactMatch;
+    state.page = fieldsView.page;
+    state.pageSize = fieldsView.pageSize;
+    state.sort = fieldsView.sort;
+    state.direction = fieldsView.direction;
+    state.optionalGroups = new Set(fieldsView.optionalGroups);
+  }
   if (presetFilters) state.filters = { ...presetFilters };
   updateChrome();
   closeSidebar();
   renderCurrentBoard();
+  if (fieldsView && !presetFilters) {
+    document.querySelectorAll("[data-filter]").forEach((input) => {
+      input.value = fieldsView.draftFilters[input.dataset.filter] ?? input.value;
+    });
+  }
   main.focus({ preventScroll: true });
-  if (board !== "upload" && state.status.ready) await loadBoard();
+  if (board !== "upload" && state.status.ready) {
+    const loading = loadBoard();
+    const sequence = requestSequence;
+    await loading;
+    if (fieldsView && sequence === requestSequence) {
+      const scroller = document.querySelector("#board-results .table-scroll");
+      if (scroller) {
+        scroller.scrollLeft = fieldsView.scrollLeft;
+        scroller.scrollTop = fieldsView.scrollTop;
+      }
+    }
+  }
 }
 
 function pageHeading(title, description, action = "") {
   return `
     <div class="page-head">
-      <div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></div>
+      <div><div class="heading-title">
+        <button class="icon-button sidebar-expand" type="button" data-sidebar-toggle aria-label="Expand sidebar" title="Expand sidebar" aria-controls="sidebar" aria-expanded="false">${icon("menu")}</button>
+        <h1>${escapeHtml(title)}</h1>
+      </div><p>${escapeHtml(description)}</p></div>
       ${action}
     </div>`;
 }
@@ -251,6 +311,7 @@ async function uploadFile(file) {
   uploadView();
   try {
     state.status = await api.upload(file);
+    savedFieldsView = null;
     state.uploadState = "success";
     updateChrome();
     uploadView();
@@ -287,7 +348,7 @@ function fieldsColumnPicker() {
   if (state.board !== "fields") return "";
   return `
     <div class="column-picker">
-      <button class="button button-secondary" id="column-picker-button" type="button" aria-expanded="false">
+      <button class="button button-secondary" id="column-picker-button" type="button" aria-expanded="false" aria-controls="column-menu">
         ${icon("columns")}Columns
       </button>
       <div class="column-menu" id="column-menu" hidden>
@@ -375,6 +436,10 @@ function tableView() {
   const last = Math.min(page * pageSize, total);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const tableClass = state.board === "crf-book" ? "crf-table" : "";
+  const columnClasses = state.board === "fields"
+    ? Object.fromEntries(Object.entries(state.schema.fieldOptionalGroups).flatMap(([group, groupColumns]) =>
+      groupColumns.map((column) => [column, FIELD_GROUP_CLASSES[group] || ""])))
+    : {};
   return `
     <section class="table-panel" aria-live="polite" aria-busy="${state.loading}">
       <div class="table-meta">
@@ -385,13 +450,14 @@ function tableView() {
         <div class="table-scroll">
           <table class="${tableClass}">
             <thead><tr>${columns.map((column) => `
-              <th scope="col">${state.board === "crf-book" ? escapeHtml(LABELS[column] || column) : `
+              <th scope="col" class="${columnClasses[column] || ""}">${state.board === "crf-book" ? escapeHtml(LABELS[column] || column) : `
                 <button type="button" data-sort="${escapeHtml(column)}">
                   <span>${escapeHtml(LABELS[column] || column)}</span>
                   ${state.sort === column ? icon(state.direction === "asc" ? "arrow-up" : "arrow-down") : ""}
                 </button>`}</th>`).join("")}</tr></thead>
             <tbody>${rows.map((row) => `<tr>${columns.map((column) => {
               const classes = [
+                columnClasses[column] || "",
                 WRAP_COLUMNS.has(column) ? "wrap" : "",
                 IDENTIFIER_PATTERN.test(column) ? "identifier" : ""
               ].filter(Boolean).join(" ");
@@ -761,6 +827,33 @@ function bindColumnPicker() {
   }));
 }
 
+function closeColumnPicker(restoreFocus = false) {
+  const menu = document.querySelector("#column-menu");
+  if (!menu || menu.hidden) return false;
+  menu.hidden = true;
+  const button = document.querySelector("#column-picker-button");
+  button?.setAttribute("aria-expanded", "false");
+  if (restoreFocus) button?.focus();
+  return true;
+}
+
+const desktopSidebar = window.matchMedia("(min-width: 961px)");
+function syncSidebarInteraction() {
+  sidebar.inert = desktopSidebar.matches && document.querySelector(".app-shell").classList.contains("sidebar-collapsed");
+}
+desktopSidebar.addEventListener("change", syncSidebarInteraction);
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".column-picker")) closeColumnPicker();
+  const toggle = event.target.closest("[data-sidebar-toggle]");
+  if (toggle) {
+    const collapsed = document.querySelector(".app-shell").classList.toggle("sidebar-collapsed");
+    closeSidebar();
+    syncSidebarInteraction();
+    document.querySelector(collapsed ? ".sidebar-expand" : ".sidebar-collapse")?.focus({ preventScroll: true });
+  }
+});
+
 nav.addEventListener("click", (event) => {
   const button = event.target.closest("[data-board]");
   if (button) navigate(button.dataset.board);
@@ -772,6 +865,10 @@ document.querySelector("#mobile-menu").addEventListener("click", () => {
 });
 scrim.addEventListener("click", closeSidebar);
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && closeColumnPicker(true)) {
+    event.preventDefault();
+    return;
+  }
   if (event.key === "Escape" && state.conversion.open) {
     closeConversionModal();
     return;

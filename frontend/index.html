@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=20260812-1751">
+    <link rel="stylesheet" href="/styles.css?v=20261129-sidebar-motion">
   </head>
   <body>
     <div class="app-shell">
@@ -16,6 +16,9 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"><i data-icon="panels-top-left"></i></span>
           <span><strong>ALS</strong><small>Dashboard</small></span>
+          <button class="icon-button sidebar-collapse" type="button" data-sidebar-toggle aria-label="Collapse sidebar" title="Collapse sidebar" aria-controls="sidebar" aria-expanded="true">
+            <i data-icon="chevron"></i>
+          </button>
         </div>
         <nav id="board-nav" class="board-nav"></nav>
         <section class="sidebar-study" aria-labelledby="current-study-label">
@@ -40,7 +43,6 @@
 
     <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="/app.js?v=20260812-1751"></script>
+    <script type="module" src="/app.js?v=20261129-sidebar-motion"></script>
   </body>
 </html>
-
