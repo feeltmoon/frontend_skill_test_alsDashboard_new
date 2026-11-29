@@ -314,6 +314,22 @@ body.modal-open { overflow: hidden; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 
 .sidebar-scrim { position: fixed; inset: 0; z-index: 18; background: rgba(28,43,38,.26); }
+.table-meta-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+
+/* Fields results use the viewport while preserving the existing table DOM. */
+body.fields-enlarged { overflow: hidden; }
+.fields-enlarged .app-shell { display: block; min-height: 0; }
+.fields-enlarged .sidebar,
+.fields-enlarged .mobile-menu,
+.fields-enlarged .page-head,
+.fields-enlarged .data-toolbar { display: none; }
+.fields-enlarged #main-content { max-width: none; padding: 0; margin: 0; }
+.fields-enlarged #board-results > .table-panel { height: 100vh; height: 100dvh; display: flex; flex-direction: column; border-radius: 0; }
+.fields-enlarged #board-results .table-meta,
+.fields-enlarged #board-results .pagination { flex: 0 0 auto; }
+.fields-enlarged #board-results .table-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+.fields-enlarged #board-results .empty-state { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.fields-enlarged .table-meta { flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 960px) {
   .sidebar-collapse.icon-button { display: none; }

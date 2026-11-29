@@ -75,6 +75,7 @@ const state = {
   uploadState: "idle",
   uploadError: "",
   optionalGroups: new Set(),
+  fieldsEnlarged: false,
   conversion: {
     open: false,
     loading: false,
@@ -179,6 +180,7 @@ async function navigate(board, presetFilters = null) {
     return;
   }
   if (state.board === "fields" && state.status.ready) rememberFieldsView();
+  if (state.fieldsEnlarged) setFieldsEnlarged(false, false);
   cancelBoardLoad();
   state.loading = false;
   state.board = board;
@@ -444,7 +446,10 @@ function tableView() {
     <section class="table-panel" aria-live="polite" aria-busy="${state.loading}">
       <div class="table-meta">
         <span class="result-count">${formatCount(total)} results <span>· showing ${formatCount(first)}–${formatCount(last)}</span></span>
-        <span class="loading-text">${state.loading ? "Updating…" : ""}</span>
+        <div class="table-meta-actions">
+          <span class="loading-text">${state.loading ? "Updating…" : ""}</span>
+          ${state.board === "fields" ? `<button class="button button-secondary" type="button" data-fields-enlarge aria-controls="board-results" aria-pressed="${state.fieldsEnlarged}">${fieldsEnlargeLabel()}</button>` : ""}
+        </div>
       </div>
       ${rows.length ? `
         <div class="table-scroll">
@@ -837,6 +842,29 @@ function closeColumnPicker(restoreFocus = false) {
   return true;
 }
 
+function fieldsEnlargeLabel() {
+  return `${icon(state.fieldsEnlarged ? "close" : "external")}<span>${state.fieldsEnlarged ? "Exit enlarged view" : "Enlarge table"}</span>`;
+}
+
+function setFieldsEnlarged(enlarged, restoreFocus = true) {
+  const scroller = document.querySelector("#board-results .table-scroll");
+  const scroll = { left: scroller?.scrollLeft || 0, top: scroller?.scrollTop || 0 };
+  state.fieldsEnlarged = enlarged;
+  closeColumnPicker();
+  closeSidebar();
+  document.body.classList.toggle("fields-enlarged", enlarged);
+  const button = document.querySelector("[data-fields-enlarge]");
+  if (button) {
+    button.innerHTML = fieldsEnlargeLabel();
+    button.setAttribute("aria-pressed", String(enlarged));
+    if (restoreFocus) button.focus({ preventScroll: true });
+  }
+  if (scroller) {
+    scroller.scrollLeft = scroll.left;
+    scroller.scrollTop = scroll.top;
+  }
+}
+
 const desktopSidebar = window.matchMedia("(min-width: 961px)");
 function syncSidebarInteraction() {
   sidebar.inert = desktopSidebar.matches && document.querySelector(".app-shell").classList.contains("sidebar-collapsed");
@@ -845,6 +873,7 @@ desktopSidebar.addEventListener("change", syncSidebarInteraction);
 
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".column-picker")) closeColumnPicker();
+  if (event.target.closest("[data-fields-enlarge]")) setFieldsEnlarged(!state.fieldsEnlarged);
   const toggle = event.target.closest("[data-sidebar-toggle]");
   if (toggle) {
     const collapsed = document.querySelector(".app-shell").classList.toggle("sidebar-collapsed");
@@ -865,6 +894,11 @@ document.querySelector("#mobile-menu").addEventListener("click", () => {
 });
 scrim.addEventListener("click", closeSidebar);
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && state.fieldsEnlarged) {
+    event.preventDefault();
+    setFieldsEnlarged(false);
+    return;
+  }
   if (event.key === "Escape" && closeColumnPicker(true)) {
     event.preventDefault();
     return;
